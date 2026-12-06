@@ -21,6 +21,7 @@ Windows x64 only.
 
 ## How the manifests get here
 
-Nobody edits `bucket/` by hand. When a tool is released, its repository sends a `repository_dispatch` event, and
-[`.github/workflows`](.github/workflows) writes the manifest from the checksums of the release, installs it with
+Nobody edits `bucket/` by hand. Every 30 minutes
+[`.github/workflows`](.github/workflows) looks at the latest release of
+[krm-demo/th-tool-native](https://github.com/krm-demo/th-tool-native) (the native binaries). When it is newer, it writes the manifest from the checksums of the release, installs it with
 Scoop on Windows, and commits the manifest only if that works.

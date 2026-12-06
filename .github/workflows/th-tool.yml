@@ -1,18 +1,19 @@
-# Publishes the Scoop manifest of th-tool for a release of krm-demo/core-utils:
-# - core-utils sends repository_dispatch "th-tool-release" with {"version": "..."} once the native archives are
-#   attached to its GitHub release (they are built from the jars on Maven Central);
-# - by hand: Actions → th-tool → Run workflow, with the version.
+# Publishes the Scoop manifest of th-tool for each release of krm-demo/th-tool-native (the native binaries, built
+# there from the jars on Maven Central):
+# - every 30 minutes: when its latest release is newer than bucket/th-tool.json;
+# - by hand: Actions → th-tool → Run workflow, with a version (or empty: the latest, if newer).
 # The manifest is committed only after "scoop install" of it works on Windows.
 name: th-tool
 
 on:
-  repository_dispatch:
-    types: [th-tool-release]
+  schedule:
+    - cron: "22,52 * * * *"
   workflow_dispatch:
     inputs:
       version:
-        description: "a release of krm-demo/core-utils with native archives, like 21.37.1"
-        required: true
+        description: "a release of krm-demo/th-tool-native, like 21.37.1 (empty: its latest, if newer than here)"
+        type: string
+        required: false
 
 permissions:
   contents: write
@@ -21,21 +22,47 @@ concurrency:
   group: th-tool
   cancel-in-progress: false
 
-env:
-  VERSION: ${{ inputs.version || github.event.client_payload.version }}
-
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WANTED: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: A newer release of th-tool-native?
+        id: check
+        run: |
+          set -euo pipefail
+          published=$(jq -r .version bucket/th-tool.json 2>/dev/null || true)
+          VERSION=${WANTED:-$(gh release view --repo krm-demo/th-tool-native --json tagName --jq .tagName 2>/dev/null || true)}
+          echo "published here: ${published:-none}; to publish: ${VERSION:-none}"
+          if [ -z "$VERSION" ]; then
+            echo "- krm-demo/th-tool-native has no release yet" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "not a version: '$VERSION'" >&2; exit 1; }
+          if [ -z "$WANTED" ] && [ -n "$published" ] \
+             && [ "$(printf '%s\n' "$published" "$VERSION" | sort -V | tail -1)" = "$published" ]; then
+            echo "- th-tool $published is published: nothing newer" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          echo "- th-tool $VERSION: testing and publishing" >> "$GITHUB_STEP_SUMMARY"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
   manifest:
+    needs: check
+    if: needs.check.outputs.version
     runs-on: ubuntu-latest
     env:
+      VERSION: ${{ needs.check.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - name: bucket/th-tool.json
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: '$VERSION'" >&2; exit 1; }
-          gh release download "$VERSION" --repo krm-demo/core-utils --pattern "th-tool-$VERSION-checksums.txt" --dir build
+          gh release download "$VERSION" --repo krm-demo/th-tool-native --pattern "th-tool-$VERSION-checksums.txt" --dir build
           scripts/th-tool-manifest.sh "$VERSION" "build/th-tool-$VERSION-checksums.txt" > bucket/th-tool.json
           jq . bucket/th-tool.json
       - uses: actions/upload-artifact@v7
@@ -44,8 +71,10 @@ jobs:
           path: bucket/th-tool.json
 
   test:
-    needs: manifest
+    needs: [check, manifest]
     runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -66,11 +95,13 @@ jobs:
           if ("$sum".Trim() -ne '3') { throw "th-tool eval '1 + 2' printed '$sum'" }
           $version = th-tool --version
           $version
-          if (-not ("$version" -like "*th-tool $env:VERSION (native binary*")) { throw "not the version $env:VERSION" }
+          if (-not ("$version" -like "th-tool $env:VERSION*")) { throw "not the version $env:VERSION" }
 
   commit:
-    needs: test
+    needs: [check, test]
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
