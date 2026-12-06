@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes the Scoop manifest of th-tool for a release of krm-demo/core-utils, from the checksums attached to it:
+# Writes the Scoop manifest of th-tool for a release of krm-demo/th-tool-native, from the checksums attached to it:
 #   scripts/th-tool-manifest.sh 21.37.1 th-tool-21.37.1-checksums.txt > bucket/th-tool.json
 # .github/workflows/th-tool.yml runs it, tests the manifest on Windows, then commits it.
 set -euo pipefail
@@ -12,11 +12,11 @@ cat <<JSON
 {
   "version": "$VERSION",
   "description": "Renders Thymeleaf templates (Markdown, HTML, any text) with JSON and properties as variables",
-  "homepage": "https://github.com/krm-demo/core-utils/tree/main/th-tool",
+  "homepage": "https://github.com/krm-demo/th-tool-native",
   "license": "Apache-2.0",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/krm-demo/core-utils/releases/download/$VERSION/$FILE",
+      "url": "https://github.com/krm-demo/th-tool-native/releases/download/$VERSION/$FILE",
       "hash": "$SHA",
       "extract_dir": "th-tool-$VERSION-windows-x64"
     }
