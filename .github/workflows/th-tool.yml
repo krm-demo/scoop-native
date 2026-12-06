@@ -1,0 +1,89 @@
+# Publishes the Scoop manifest of th-tool for a release of krm-demo/core-utils:
+# - core-utils sends repository_dispatch "th-tool-release" with {"version": "..."} once the native archives are
+#   attached to its GitHub release (they are built from the jars on Maven Central);
+# - by hand: Actions → th-tool → Run workflow, with the version.
+# The manifest is committed only after "scoop install" of it works on Windows.
+name: th-tool
+
+on:
+  repository_dispatch:
+    types: [th-tool-release]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "a release of krm-demo/core-utils with native archives, like 21.37.1"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: th-tool
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version || github.event.client_payload.version }}
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: bucket/th-tool.json
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: '$VERSION'" >&2; exit 1; }
+          gh release download "$VERSION" --repo krm-demo/core-utils --pattern "th-tool-$VERSION-checksums.txt" --dir build
+          scripts/th-tool-manifest.sh "$VERSION" "build/th-tool-$VERSION-checksums.txt" > bucket/th-tool.json
+          jq . bucket/th-tool.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: manifest
+          path: bucket/th-tool.json
+
+  test:
+    needs: manifest
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: manifest
+      - name: Scoop
+        shell: pwsh
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install-scoop.ps1
+          .\install-scoop.ps1 -RunAsAdmin
+          "$env:USERPROFILE\scoop\shims" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: scoop install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          scoop install .\th-tool.json
+          if ($LASTEXITCODE -ne 0) { throw "scoop install failed" }
+          $sum = th-tool eval '1 + 2'
+          if ("$sum".Trim() -ne '3') { throw "th-tool eval '1 + 2' printed '$sum'" }
+          $version = th-tool --version
+          $version
+          if (-not ("$version" -like "*th-tool $env:VERSION (native binary*")) { throw "not the version $env:VERSION" }
+
+  commit:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: manifest
+          path: bucket
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/th-tool.json
+          if git diff --cached --quiet; then echo "bucket/th-tool.json is already $VERSION"; exit 0; fi
+          git commit -m "th-tool $VERSION"
+          git push
+          echo "### th-tool $VERSION: scoop install krm-demo-native/th-tool" >> "$GITHUB_STEP_SUMMARY"
