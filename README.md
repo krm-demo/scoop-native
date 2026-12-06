@@ -29,6 +29,9 @@ Nobody edits `bucket/` by hand. Every 30 minutes
 [krm-demo/th-tool-native](https://github.com/krm-demo/th-tool-native) (the native binaries). When it is newer, it writes the manifest from the checksums of the release, installs it with
 Scoop on Windows, and commits the manifest only if that works.
 
+After publishing, the workflow creates a release `th-tool-<version>` here, with what was tested and the run:
+**Watch → Custom → Releases** on this repository to get an e-mail for every version that reaches this channel.
+
 ## th-tool itself
 
 What th-tool does, its commands, templates and examples, and the JVM version through JBang:
