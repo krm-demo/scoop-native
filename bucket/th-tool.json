@@ -1,13 +1,13 @@
 {
-  "version": "21.43.1",
+  "version": "21.44.1",
   "description": "Renders Thymeleaf templates (Markdown, HTML, any text) with JSON and properties as variables",
   "homepage": "https://github.com/krm-demo/th-tool-native",
   "license": "Apache-2.0",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/krm-demo/th-tool-native/releases/download/21.43.1/th-tool-21.43.1-windows-x64.zip",
-      "hash": "5f38423cb2b56d1197e8f8a1eb904beca9911414990c9220da866a16c8523daa",
-      "extract_dir": "th-tool-21.43.1-windows-x64"
+      "url": "https://github.com/krm-demo/th-tool-native/releases/download/21.44.1/th-tool-21.44.1-windows-x64.zip",
+      "hash": "b9a4a44fbde195e63e36b20b5c33f4976a362c0b876d1246576b48b1979b599c",
+      "extract_dir": "th-tool-21.44.1-windows-x64"
     }
   },
   "bin": "th-tool.exe"
